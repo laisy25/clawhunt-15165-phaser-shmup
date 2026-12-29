@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FIELD, PLAYER } from '../core/constants.js';
 import { createState, startGame, step } from '../core/game-core.js';
+import { trackingBotInput } from '../core/bot.js';
 
 const COLORS = {
   bgTop: 0x05060f,
@@ -41,6 +42,7 @@ export class GameScene extends Phaser.Scene {
   create() {
     const params = new URLSearchParams(window.location.search);
     const seed = Number(params.get('seed') || 0xc0ffee) >>> 0;
+    const debugMode = params.get('debug') === '1';
     this.state = createState(seed);
     this.ready = false;
     this.paused = false;
@@ -122,9 +124,42 @@ export class GameScene extends Phaser.Scene {
       getState: () => this.state,
       isReady: () => this.ready,
       isPaused: () => this.paused,
+      getOverlay: () => ({ visible: this.overlay.visible, title: this.overlayTitle.text }),
     };
+    if (debugMode) {
+      window.__SHMUP_DEBUG__ = {
+        runFor: (seconds) => this.fastForward(seconds),
+      };
+    } else {
+      delete window.__SHMUP_DEBUG__;
+    }
     window.__GAME_READY__ = true;
     this.ready = true;
+  }
+
+  // ?debug=1 only: synchronously advance the real simulation with an invulnerable
+  // tracking bot. Used by the acceptance E2E test to reach the boss/clear quickly;
+  // normal play (without ?debug=1) cannot access this method.
+  fastForward(seconds) {
+    const limit = this.state.time + Math.max(0, Number(seconds) || 0);
+    let guard = 0;
+    while (
+      this.state.started &&
+      !this.state.result &&
+      this.state.time < limit &&
+      guard++ < 60 * 600
+    ) {
+      this.state.player.invuln = 999;
+      step(this.state, trackingBotInput(this.state), 1 / 60);
+    }
+    this.eventCursor = this.state.events.length;
+    this.accumulator = 0;
+    return {
+      time: Number(this.state.time.toFixed(3)),
+      result: this.state.result,
+      boss: !!this.state.boss,
+      phase: this.state.boss ? this.state.boss.phase : null,
+    };
   }
 
   readInput() {

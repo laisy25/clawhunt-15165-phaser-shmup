@@ -458,8 +458,7 @@ function updateEnemyBullets(state, dt) {
     const hitRr = b.r + hitR;
     if (p.invuln <= 0 && d2 <= hitRr * hitRr) {
       playerHit(state);
-      if (state.result) break;
-      continue;
+      break;
     }
     if (!b.grazed) {
       const grazeRr = b.r + grazeR;
